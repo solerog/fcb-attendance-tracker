@@ -1105,18 +1105,25 @@ function renderPastMatchCard(match) {
 function renderStats() {
     let availableMatches = 0;
     let requestedMatches = 0;
-    let percentage = 0;
+    let requestedPercentage = 0;
+    let attendedMatches = 0;
+    let attendedPercentage = 0;
 
     if (state.statsAllSeasons) {
         availableMatches = state.ticketStats.reduce((sum, row) => sum + Number(row.available_matches || 0), 0);
         requestedMatches = state.ticketStats.reduce((sum, row) => sum + Number(row.requested_matches || 0), 0);
-        percentage = availableMatches > 0 ? Math.round((requestedMatches / availableMatches) * 1000) / 10 : 0;
+        attendedMatches = state.ticketStats.reduce((sum, row) => sum + Number(row.attended_matches || 0), 0);
+
+        requestedPercentage = availableMatches > 0 ? Math.round((requestedMatches / availableMatches) * 1000) / 10 : 0;
+        attendedPercentage = availableMatches > 0 ? Math.round((attendedMatches / availableMatches) * 1000) / 10 : 0;
     } else {
         const currentSeasonStat = state.ticketStats.find(row => row.season_id === state.currentSeasonId);
         if (currentSeasonStat) {
             availableMatches = Number(currentSeasonStat.available_matches || 0);
             requestedMatches = Number(currentSeasonStat.requested_matches || 0);
-            percentage = Number(currentSeasonStat.requested_percentage || 0);
+            requestedPercentage = Number(currentSeasonStat.requested_percentage || 0);
+            attendedMatches = Number(currentSeasonStat.attended_matches || 0);
+            attendedPercentage = Number(currentSeasonStat.attended_percentage || 0);
         }
     }
 
@@ -1148,7 +1155,11 @@ function renderStats() {
     )}
         ${renderStatCard(
         "Entrades demanades",
-        `${requestedMatches} (${percentage}%)`
+        `${requestedMatches} (${requestedPercentage}%)`
+    )}
+        ${renderStatCard(
+        "Partits assistits",
+        `${attendedMatches} (${attendedPercentage}%)`
     )}
     `;
 
@@ -1161,7 +1172,8 @@ function renderStats() {
         }
     }
 
-    renderAttendanceChart(basePeople, requestedMatches);
+    // El percentatge del tooltip del gràfic es calcula sobre els partits assistits reals
+    renderAttendanceChart(basePeople, attendedMatches);
     populatePersonHistorySelect();
 }
 
@@ -1354,24 +1366,21 @@ function renderStatCard(
 
 
 async function refreshStats() {
-    const {
-        data,
-        error,
-    } = await supabaseClient
-        .from("attendance_stats")
-        .select("*");
+    const [attendanceRes, ticketStatsRes] = await Promise.all([
+        supabaseClient.from("attendance_stats").select("*"),
+        supabaseClient.from("match_ticket_stats").select("*"),
+    ]);
 
-    if (error) {
+    if (attendanceRes.error || ticketStatsRes.error) {
         console.error(
             "Error actualitzant estadístiques:",
-            error
+            attendanceRes.error || ticketStatsRes.error
         );
-
         return;
     }
 
-    state.attendanceStats =
-        data ?? [];
+    state.attendanceStats = attendanceRes.data ?? [];
+    state.ticketStats = ticketStatsRes.data ?? [];
 
     renderStats();
 }
